@@ -1,0 +1,1616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AgroSphere — Digital Twin Platform</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+<style>
+:root {
+  --bg: #020917;
+  --bg2: #0a1628;
+  --bg3: #0f2040;
+  --border: rgba(34,197,94,0.18);
+  --border2: rgba(148,163,184,0.12);
+  --green: #22c55e;
+  --green2: #4ade80;
+  --green3: #bbf7d0;
+  --teal: #14b8a6;
+  --warn: #f59e0b;
+  --red: #ef4444;
+  --blue: #3b82f6;
+  --text: #e2e8f0;
+  --text2: #94a3b8;
+  --text3: #475569;
+  --mono: 'Space Mono', monospace;
+  --sans: 'DM Sans', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+}
+/* TOPBAR */
+.topbar {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:12px 24px;
+  background: rgba(2,9,23,0.92);
+  border-bottom:1px solid var(--border);
+  backdrop-filter:blur(20px);
+  position:sticky; top:0; z-index:100;
+  gap:12px;
+  flex-shrink: 0;
+}
+.brand {
+  display:flex; align-items:center; gap:10px;
+  font-family:var(--mono); font-size:14px; font-weight:700;
+  letter-spacing:0.08em; color:var(--green2);
+  flex-shrink:0;
+}
+.brand-orb {
+  width:28px; height:28px; border-radius:50%;
+  background: radial-gradient(circle at 30% 25%, #4ade80, #065f46);
+  box-shadow:0 0 16px rgba(34,197,94,0.6);
+  animation: pulse-orb 3s ease-in-out infinite;
+}
+@keyframes pulse-orb {
+  0%,100%{box-shadow:0 0 16px rgba(34,197,94,0.6);}
+  50%{box-shadow:0 0 28px rgba(34,197,94,0.9),0 0 50px rgba(34,197,94,0.3);}
+}
+.topbar-center {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center;
+}
+.sync-badge {
+  font-family:var(--mono); font-size:11px;
+  padding:4px 10px; border-radius:4px;
+  background:rgba(34,197,94,0.1);
+  border:1px solid rgba(34,197,94,0.3);
+  color:var(--green2);
+  display:flex; align-items:center; gap:6px;
+}
+.sync-dot {
+  width:7px; height:7px; border-radius:50%;
+  background:var(--green);
+  animation:blink 1.4s ease-in-out infinite;
+}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:0.2;}}
+.weather-pill {
+  font-family:var(--mono); font-size:11px;
+  padding:4px 12px; border-radius:4px;
+  background:rgba(59,130,246,0.1);
+  border:1px solid rgba(59,130,246,0.25);
+  color:#93c5fd;
+}
+.topbar-right{display:flex;align-items:center;gap:8px;flex-shrink:0;}
+.btn-sm, .voice-toggle {
+  font-family:var(--mono); font-size:10px; letter-spacing:0.06em;
+  padding:5px 12px; border-radius:4px; cursor:pointer; border:none;
+  transition:all 0.15s ease;
+}
+.btn-export {
+  background:rgba(59,130,246,0.12);
+  border:1px solid rgba(59,130,246,0.35);
+  color:#93c5fd;
+}
+.btn-export:hover{background:rgba(59,130,246,0.22);border-color:#3b82f6;}
+.btn-arch {
+  background:rgba(20,184,166,0.12);
+  border:1px solid rgba(20,184,166,0.35);
+  color:#5eead4;
+}
+.btn-arch:hover{background:rgba(20,184,166,0.22);border-color:var(--teal);}
+.voice-toggle {
+  background:rgba(59,130,246,0.15);
+  border:1px solid rgba(59,130,246,0.4);
+  color:#93c5fd;
+}
+.voice-toggle.active {
+  background:rgba(34,197,94,0.25);
+  border-color:var(--green);
+  color:var(--green2);
+}
+/* LAYOUT */
+.shell {
+  display:grid;
+  grid-template-columns: 1fr 320px;
+  height: calc(100vh - 57px);
+  overflow: hidden;
+}
+.main-col {
+  border-right:1px solid var(--border2);
+  display:flex; flex-direction:column; gap:0;
+  overflow:hidden;
+}
+.side-col {
+  display:flex; flex-direction:column;
+  background:rgba(10,22,40,0.6);
+  height: 100%;
+  overflow: hidden;
+  border-left: 1px solid var(--border2);
+}
+/* SECTION HEADERS */
+.sec-head {
+  padding:10px 20px;
+  border-bottom:1px solid var(--border2);
+  display:flex; align-items:center; justify-content:space-between;
+  background:rgba(2,9,23,0.7);
+  flex-shrink: 0;
+}
+.sec-label {
+  font-family:var(--mono); font-size:10px;
+  letter-spacing:0.12em; color:var(--text3);
+  text-transform:uppercase;
+  display:flex; align-items:center; gap:8px;
+}
+.sec-label::before {
+  content:"";
+  width:6px; height:6px; border-radius:1px;
+  background:var(--green);
+  display:inline-block;
+}
+/* METRIC CARDS */
+.metrics-strip {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  border-bottom:1px solid var(--border2);
+  flex-shrink: 0;
+}
+.metric-card {
+  padding:14px 16px;
+  border-right:1px solid var(--border2);
+  cursor:pointer;
+  transition:background 0.15s;
+  position:relative;
+  overflow:hidden;
+}
+.metric-card:last-child{border-right:none;}
+.metric-card:hover{background:rgba(34,197,94,0.04);}
+.metric-card::after {
+  content:"";
+  position:absolute; bottom:0; left:0; right:0;
+  height:2px;
+  background:transparent;
+  transition:background 0.2s;
+}
+.metric-card:hover::after{background:var(--green);}
+.mc-label {
+  font-family:var(--mono); font-size:9px;
+  letter-spacing:0.1em; color:var(--text3);
+  text-transform:uppercase; margin-bottom:6px;
+  display:flex; align-items:center; gap:6px;
+}
+.mc-value {
+  font-family:var(--mono); font-size:24px;
+  font-weight:700; line-height:1;
+  margin-bottom:4px;
+}
+.mc-sub{font-size:11px; color:var(--text3);}
+.mc-bar {
+  height:2px; border-radius:999px;
+  background:rgba(55,65,81,0.6);
+  margin-top:8px; overflow:hidden;
+}
+.mc-bar-fill{height:100%;border-radius:999px;transition:width 0.5s ease;}
+/* TWIN BODY */
+.twin-body {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  flex:1;
+  border-bottom:1px solid var(--border2);
+  min-height:0;
+  overflow:hidden;
+}
+.twin-3d-pane {
+  border-right:1px solid var(--border2);
+  display:flex; flex-direction:column;
+  overflow:hidden;
+}
+.twin-3d-inner {
+  flex:1; position:relative;
+  background:radial-gradient(ellipse at 50% 30%, #0a2040 0%, #020917 70%);
+  min-height:0;
+  overflow:hidden;
+}
+#farmCanvas{width:100%;height:100%;}
+#farmCanvas canvas{width:100%!important;height:100%!important;}
+.twin-3d-footer {
+  padding:8px 14px;
+  border-top:1px solid var(--border2);
+  display:flex; align-items:center; justify-content:space-between;
+  font-size:11px; color:var(--text3);
+  font-family:var(--mono);
+  flex-shrink: 0;
+}
+.twin-label-tag {
+  position:absolute; top:12px; left:12px;
+  font-family:var(--mono); font-size:10px;
+  padding:4px 9px; border-radius:3px;
+  background:rgba(2,9,23,0.85);
+  border:1px solid var(--border);
+  color:var(--green2);
+  letter-spacing:0.08em;
+  pointer-events:none;
+}
+.twin-sync-tag {
+  position:absolute; top:12px; right:12px;
+  font-family:var(--mono); font-size:10px;
+  padding:4px 9px; border-radius:3px;
+  background:rgba(2,9,23,0.85);
+  border:1px solid rgba(59,130,246,0.35);
+  color:#93c5fd;
+  display:flex; align-items:center; gap:5px;
+  pointer-events:none;
+}
+.twin-chart-pane {
+  display:flex; flex-direction:column;
+  overflow:hidden;
+}
+.chart-area {
+  flex:1; padding:16px;
+  display:flex; flex-direction:column; gap:12px;
+  min-height:0;
+  overflow:hidden;
+}
+.chart-tabs {
+  display:flex; gap:6px;
+  flex-shrink: 0;
+}
+.chart-tab {
+  font-family:var(--mono); font-size:10px; letter-spacing:0.06em;
+  padding:4px 10px; border-radius:3px; cursor:pointer;
+  border:1px solid var(--border2);
+  color:var(--text3);
+  transition:all 0.15s;
+  background:transparent;
+}
+.chart-tab.active {
+  background:rgba(34,197,94,0.12);
+  border-color:rgba(34,197,94,0.4);
+  color:var(--green2);
+}
+.chart-wrap{
+  flex:1;
+  min-height:220px;
+  position:relative;
+}
+/* ML PANEL */
+.ml-panel {
+  border-top:1px solid var(--border2);
+  padding:14px 20px;
+  background:rgba(10,22,40,0.5);
+  flex-shrink: 0;
+}
+.ml-grid {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+  margin-top:10px;
+}
+.ml-card {
+  background:rgba(2,9,23,0.6);
+  border:1px solid var(--border2);
+  border-radius:8px;
+  padding:12px;
+  transition:border-color 0.2s;
+}
+.ml-card:hover{border-color:var(--border);}
+.ml-card-label {
+  font-family:var(--mono); font-size:9px;
+  letter-spacing:0.1em; text-transform:uppercase;
+  color:var(--text3); margin-bottom:6px;
+}
+.ml-card-val {
+  font-family:var(--mono); font-size:18px;
+  font-weight:700; line-height:1;
+}
+.ml-card-sub{font-size:11px;color:var(--text3);margin-top:3px;}
+.ml-confidence-bar {
+  height:3px; border-radius:999px;
+  background:rgba(55,65,81,0.5);
+  margin-top:7px; overflow:hidden;
+}
+.ml-confidence-fill{height:100%;border-radius:999px;transition:width 0.6s ease;}
+/* ALERT LOG */
+.alert-log {
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  overflow:hidden;
+  border-top:1px solid var(--border2);
+}
+.alert-list {
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  padding:0 0 12px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.alert-list::-webkit-scrollbar{width:4px;}
+.alert-list::-webkit-scrollbar-track{background:transparent;}
+.alert-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+.alert-list::-webkit-scrollbar-thumb:hover{background:var(--green);}
+.alert-list::before {
+  content:"";
+  position:sticky;
+  top:0; left:0; right:0;
+  height:12px;
+  background:linear-gradient(to bottom, rgba(2,9,23,0.9) 0%, transparent 100%);
+  pointer-events:none;
+  z-index:2;
+  opacity:0;
+  transition:opacity 0.4s;
+}
+.alert-list.scrolled::before {opacity:0.7;}
+.alert-item {
+  padding:10px 16px;
+  border-bottom:1px solid rgba(15,32,64,0.8);
+  display:flex; gap:10px; align-items:flex-start;
+  animation: fadeSlide 0.3s ease;
+  transition:background 0.15s;
+}
+.alert-item:hover{background:rgba(34,197,94,0.04);}
+@keyframes fadeSlide{
+  from{opacity:0;transform:translateX(10px);}
+  to{opacity:1;transform:translateX(0);}
+}
+.alert-dot{
+  width:7px; height:7px; border-radius:50%;
+  margin-top:4px; flex-shrink:0;
+}
+.alert-dot.info{background:var(--blue);}
+.alert-dot.warn{background:var(--warn);}
+.alert-dot.crit{background:var(--red);}
+.alert-dot.ok{background:var(--green);}
+.alert-time {
+  font-family:var(--mono); font-size:10px;
+  color:var(--text3); white-space:nowrap; flex-shrink:0;
+}
+.alert-msg{font-size:12px;color:var(--text2);line-height:1.45;}
+/* IoT PIPELINE */
+.iot-pipeline {
+  padding:14px 16px;
+  border-top:1px solid var(--border2);
+  flex-shrink: 0;
+}
+.pipeline-steps {
+  display:flex; flex-direction:column; gap:0;
+  margin-top:10px;
+}
+.p-step {
+  display:flex; align-items:flex-start; gap:10px;
+  position:relative;
+}
+.p-step:not(:last-child)::after {
+  content:"";
+  position:absolute; left:11px; top:24px;
+  width:1px; height:100%;
+  background:linear-gradient(to bottom,var(--border),transparent);
+}
+.p-step-icon {
+  width:22px; height:22px; border-radius:4px;
+  background:rgba(34,197,94,0.1);
+  border:1px solid var(--border);
+  display:flex; align-items:center; justify-content:center;
+  font-size:12px; flex-shrink:0; z-index:1;
+}
+.p-step-body{padding:2px 0 14px;}
+.p-step-name{font-size:12px;font-weight:500;color:var(--text);}
+.p-step-desc{font-size:10px;color:var(--text3);margin-top:2px;font-family:var(--mono);}
+/* IRRIGATION + VOICE TOGGLE */
+.irr-panel {
+  padding:14px 16px;
+  border-top:1px solid var(--border2);
+  flex-shrink: 0;
+}
+.irr-row{display:flex;align-items:center;justify-content:space-between;margin-top:10px;}
+.toggle {
+  width:44px; height:22px; border-radius:999px; padding:2px;
+  display:flex; align-items:center;
+  background:rgba(15,23,42,0.9);
+  border:1px solid rgba(148,163,184,0.3);
+  cursor:pointer;
+  transition:all 0.2s;
+}
+.toggle-knob {
+  width:16px; height:16px; border-radius:50%;
+  background:#475569;
+  transition:transform 0.2s, background 0.2s;
+}
+.toggle.on{background:linear-gradient(to right,#16a34a,#22c55e);border-color:rgba(34,197,94,0.8);}
+.toggle.on .toggle-knob{transform:translateX(20px);background:#bbf7d0;}
+.irr-status{font-family:var(--mono);font-size:11px;color:var(--text2);}
+.irr-value{font-family:var(--mono);font-size:20px;font-weight:700;}
+.mode-btn, .voice-toggle {
+  font-family:var(--mono); font-size:10px; letter-spacing:0.06em;
+  padding:4px 10px; border-radius:3px; cursor:pointer;
+  transition:all 0.15s;
+}
+.mode-btn {
+  background:rgba(15,23,42,0.8);
+  border:1px solid rgba(148,163,184,0.25);
+  color:var(--text2);
+}
+.mode-btn.auto{
+  background:rgba(124,58,237,0.2);
+  border-color:rgba(168,85,247,0.5);
+  color:#c4b5fd;
+}
+.voice-toggle {
+  background:rgba(59,130,246,0.15);
+  border:1px solid rgba(59,130,246,0.4);
+  color:#93c5fd;
+}
+.voice-toggle.active {
+  background:rgba(34,197,94,0.25);
+  border-color:var(--green);
+  color:var(--green2);
+}
+/* MODALS, CROP POPUP, ARCH MODAL styles (kept as in your original) */
+.modal-overlay {
+  display:none; position:fixed; inset:0;
+  background:rgba(2,9,23,0.88);
+  backdrop-filter:blur(16px);
+  z-index:200;
+  justify-content:center; align-items:center;
+}
+.modal-overlay.open{display:flex;}
+.modal-box {
+  background:linear-gradient(135deg,rgba(10,22,40,0.98),rgba(2,9,23,0.99));
+  border:1px solid rgba(34,197,94,0.25);
+  border-radius:16px;
+  width:560px; max-width:95vw;
+  max-height:88vh; overflow-y:auto;
+  box-shadow:0 40px 80px rgba(2,9,23,0.9);
+  animation:modalIn 0.28s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes modalIn{
+  from{opacity:0;transform:scale(0.93) translateY(20px);}
+  to{opacity:1;transform:scale(1) translateY(0);}
+}
+.modal-head {
+  padding:20px 24px 16px;
+  border-bottom:1px solid var(--border2);
+  display:flex; justify-content:space-between; align-items:center;
+  position:sticky; top:0;
+  background:rgba(10,22,40,0.97);
+  border-radius:16px 16px 0 0;
+}
+.modal-title{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--green2);}
+.modal-close{cursor:pointer;color:var(--text3);font-size:20px;transition:color 0.15s;}
+.modal-close:hover{color:var(--text);}
+.modal-body{padding:20px 24px;}
+.crop-popup-overlay {
+  display:none; position:fixed; inset:0;
+  background:rgba(2,9,23,0.9);
+  backdrop-filter:blur(20px);
+  z-index:300;
+  justify-content:center; align-items:center;
+}
+.crop-popup-overlay.open{display:flex;}
+.crop-popup {
+  width:520px; max-width:95vw;
+  background:linear-gradient(140deg,rgba(6,95,70,0.15),rgba(10,22,40,0.97) 50%,rgba(2,9,23,1));
+  border:1px solid rgba(52,211,153,0.3);
+  border-radius:20px;
+  padding:0;
+  box-shadow:0 0 60px rgba(34,197,94,0.1),0 40px 80px rgba(2,9,23,0.95);
+  animation:modalIn 0.3s cubic-bezier(0.34,1.56,0.64,1);
+  overflow:hidden;
+  max-height:90vh; overflow-y:auto;
+}
+.cp-head {
+  padding:22px 22px 16px;
+  display:flex; justify-content:space-between; align-items:flex-start;
+  border-bottom:1px solid rgba(34,197,94,0.12);
+  background:rgba(6,95,70,0.08);
+}
+.cp-identity{display:flex;align-items:center;gap:14px;}
+.cp-icon {
+  width:54px; height:54px; border-radius:14px;
+  background:radial-gradient(circle at 30% 25%,#4ade80,#065f46);
+  box-shadow:0 0 24px rgba(34,197,94,0.4);
+  display:flex; align-items:center; justify-content:center;
+  font-size:28px;
+}
+.cp-name{font-family:var(--mono);font-size:20px;font-weight:700;color:#f0fdf4;}
+.cp-sci{font-size:12px;color:#6ee7b7;font-style:italic;margin-top:3px;}
+.cp-close{cursor:pointer;color:var(--text3);font-size:22px;transition:color 0.15s;}
+.cp-close:hover{color:var(--text);}
+.cp-badges{display:flex;gap:7px;flex-wrap:wrap;padding:14px 22px 0;}
+.badge {
+  font-family:var(--mono); font-size:10px; letter-spacing:0.06em;
+  padding:3px 9px; border-radius:3px;
+  text-transform:uppercase;
+}
+.badge.ok{background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.3);color:#86efac;}
+.badge.warn{background:rgba(249,115,22,0.12);border:1px solid rgba(249,115,22,0.3);color:#fdba74;}
+.badge.crit{background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#fca5a5;}
+.badge.info{background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.3);color:#93c5fd;}
+.cp-metrics{
+  display:grid; grid-template-columns:1fr 1fr;
+  gap:10px; padding:14px 22px;
+}
+.cpm {
+  background:rgba(2,9,23,0.6);
+  border:1px solid var(--border2);
+  border-radius:10px; padding:12px;
+}
+.cpm-label{font-family:var(--mono);font-size:9px;letter-spacing:0.1em;text-transform:uppercase;color:var(--text3);margin-bottom:5px;}
+.cpm-val{font-family:var(--mono);font-size:22px;font-weight:700;line-height:1;}
+.cpm-sub{font-size:11px;color:var(--text3);margin-top:2px;}
+.cpm-bar{height:4px;border-radius:999px;background:rgba(55,65,81,0.5);margin-top:7px;overflow:hidden;}
+.cpm-fill{height:100%;border-radius:999px;transition:width 0.5s ease;}
+.cp-table{padding:0 22px;}
+.cp-row{
+  display:flex; justify-content:space-between; align-items:center;
+  padding:8px 0; border-bottom:1px solid rgba(15,32,64,0.8);
+  font-size:13px;
+}
+.cp-row:last-child{border-bottom:none;}
+.cp-row-label{color:var(--text3);}
+.cp-row-val{color:var(--text);font-weight:500;font-family:var(--mono);font-size:12px;}
+.cp-ai {
+  margin:14px 22px 22px;
+  background:linear-gradient(135deg,rgba(34,197,94,0.07),rgba(20,184,166,0.04));
+  border:1px solid rgba(34,197,94,0.2);
+  border-radius:10px; padding:14px;
+  display:flex; gap:12px;
+}
+.cp-ai-icon{font-size:22px;flex-shrink:0;margin-top:2px;}
+.cp-ai-label{font-family:var(--mono);font-size:9px;letter-spacing:0.12em;text-transform:uppercase;color:var(--teal);margin-bottom:5px;}
+.cp-ai-text{font-size:13px;color:#a7f3d0;line-height:1.6;}
+.arch-svg-wrap{padding:16px 0;overflow-x:auto;}
+.col-green{color:var(--green2);}
+.col-warn{color:var(--warn);}
+.col-red{color:var(--red);}
+.col-blue{color:#93c5fd;}
+.col-teal{color:#5eead4;}
+.col-dim{color:var(--text3);}
+.tag-live{
+  font-family:var(--mono);font-size:9px;letter-spacing:0.1em;
+  padding:2px 7px;border-radius:2px;
+  background:rgba(34,197,94,0.12);
+  border:1px solid rgba(34,197,94,0.25);
+  color:var(--green2);
+  text-transform:uppercase;
+}
+@media(max-width:1100px){
+  .shell{grid-template-columns:1fr 280px;}
+}
+@media(max-width:900px){
+  .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;}
+  .side-col{border-top:1px solid var(--border2); max-height:40vh; overflow-y:auto;}
+  .twin-body{grid-template-columns:1fr;}
+  .twin-3d-pane{border-right:none;border-bottom:1px solid var(--border2);}
+  .metrics-strip{grid-template-columns:repeat(2,1fr);}
+  .ml-grid{grid-template-columns:repeat(2,1fr);}
+}
+@media(max-width:600px){
+  .metrics-strip{grid-template-columns:1fr 1fr;}
+  .topbar{flex-wrap:wrap;gap:8px;}
+  .topbar-center{order:3;width:100%;}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-orb"></div>
+    AGROSPHERE
+  </div>
+  <div class="topbar-center">
+    <div class="sync-badge">
+      <div class="sync-dot"></div>
+      <span id="syncLabel">DIGITAL TWIN — SYNCED</span>
+    </div>
+    <div class="weather-pill" id="weatherPill">🌤 Loading weather…</div>
+    <div class="sync-badge" style="border-color:rgba(59,130,246,0.3);color:#93c5fd;">
+      ⏱ Last sync: <span id="lastSync">just now</span>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <button class="btn-sm btn-arch" onclick="openArchModal()">⬡ ARCHITECTURE</button>
+    <button class="btn-sm btn-export" onclick="exportCSV()">↓ EXPORT CSV</button>
+  </div>
+</header>
+
+<div class="shell">
+  <div class="main-col">
+    <div class="metrics-strip">
+      <div class="metric-card" onclick="openChartModal('moisture')">
+        <div class="mc-label">🌱 SOIL MOISTURE</div>
+        <div class="mc-value col-green" id="mc-moisture">45%</div>
+        <div class="mc-sub">Safe: 30–70%</div>
+        <div class="mc-bar"><div class="mc-bar-fill" id="bar-moisture" style="width:45%;background:var(--green);"></div></div>
+      </div>
+      <div class="metric-card" onclick="openChartModal('temp')">
+        <div class="mc-label">🌡 TEMPERATURE</div>
+        <div class="mc-value col-blue" id="mc-temp">32°C</div>
+        <div class="mc-sub">SRMIST Live</div>
+        <div class="mc-bar"><div class="mc-bar-fill" id="bar-temp" style="width:60%;background:#60a5fa;"></div></div>
+      </div>
+      <div class="metric-card" onclick="openChartModal('humidity')">
+        <div class="mc-label">💧 HUMIDITY</div>
+        <div class="mc-value col-teal" id="mc-humidity">62%</div>
+        <div class="mc-sub">Ambient air</div>
+        <div class="mc-bar"><div class="mc-bar-fill" id="bar-humidity" style="width:62%;background:var(--teal);"></div></div>
+      </div>
+      <div class="metric-card" onclick="openChartModal('battery')">
+        <div class="mc-label">🔋 SENSOR NODE</div>
+        <div class="mc-value col-green" id="mc-battery">87%</div>
+        <div class="mc-sub">Arduino/ESP32</div>
+        <div class="mc-bar"><div class="mc-bar-fill" id="bar-battery" style="width:87%;background:var(--green);"></div></div>
+      </div>
+    </div>
+
+    <div class="twin-body">
+      <div class="twin-3d-pane">
+        <div class="sec-head">
+          <div class="sec-label">Digital Twin Instance — Paddy (Rice)</div>
+          <span class="tag-live">Live</span>
+        </div>
+        <div class="twin-3d-inner">
+          <div class="twin-label-tag">🌾 DT-NODE-001</div>
+          <div class="twin-sync-tag">
+            <div class="sync-dot"></div>
+            PHYSICAL ↔ DIGITAL
+          </div>
+          <div id="farmCanvas"></div>
+        </div>
+        <div class="twin-3d-footer">
+          <span>Drag · Scroll · <strong style="color:var(--green2)">Click crop</strong> for details</span>
+          <span id="healthTag" class="col-green">● HEALTHY</span>
+        </div>
+      </div>
+
+      <div class="twin-chart-pane">
+        <div class="sec-head">
+          <div class="sec-label">Sensor Time Series</div>
+          <div class="chart-tabs">
+            <button class="chart-tab active" onclick="switchTab('moisture',this)">Moisture</button>
+            <button class="chart-tab" onclick="switchTab('temp',this)">Temp</button>
+            <button class="chart-tab" onclick="switchTab('humidity',this)">Humidity</button>
+            <button class="chart-tab" onclick="switchTab('battery',this)">Battery</button>
+          </div>
+        </div>
+        <div class="chart-area">
+          <div class="chart-wrap">
+            <canvas id="mainChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ml-panel">
+      <div class="sec-head" style="padding:0 0 10px;border:none;">
+        <div class="sec-label">ML Model Inference — TensorFlow.js</div>
+        <span id="mlStatus" class="tag-live">Loading model…</span>
+      </div>
+      <div class="ml-grid">
+        <div class="ml-card">
+          <div class="ml-card-label">Health Classification</div>
+          <div class="ml-card-val col-green" id="ml-health">—</div>
+          <div class="ml-card-sub" id="ml-health-sub">Awaiting inference</div>
+          <div class="ml-confidence-bar"><div class="ml-confidence-fill" id="ml-health-bar" style="width:0%;background:var(--green)"></div></div>
+        </div>
+        <div class="ml-card">
+          <div class="ml-card-label">Yield Forecast</div>
+          <div class="ml-card-val col-blue" id="ml-yield">—</div>
+          <div class="ml-card-sub" id="ml-yield-sub">kg / hectare</div>
+          <div class="ml-confidence-bar"><div class="ml-confidence-fill" id="ml-yield-bar" style="width:0%;background:#60a5fa"></div></div>
+        </div>
+        <div class="ml-card">
+          <div class="ml-card-label">Irrigation Recommendation</div>
+          <div class="ml-card-val col-teal" id="ml-irr">—</div>
+          <div class="ml-card-sub" id="ml-irr-sub">Model output</div>
+          <div class="ml-confidence-bar"><div class="ml-confidence-fill" id="ml-irr-bar" style="width:0%;background:var(--teal)"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="side-col">
+    <div class="irr-panel">
+      <div class="sec-head" style="padding:0 0 10px;border:none;">
+        <div class="sec-label">Irrigation Control</div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button id="modeBtn" class="mode-btn" onclick="toggleMode()">MANUAL</button>
+          <button id="voiceBtn" class="voice-toggle" onclick="toggleVoice()">VOICE ALERT: OFF</button>
+        </div>
+      </div>
+      <div class="irr-row">
+        <div>
+          <div class="irr-value col-green" id="irrVal">OFF</div>
+          <div class="irr-status" id="irrStatus" style="margin-top:4px;">System ready</div>
+        </div>
+        <div class="toggle" id="irrToggle" onclick="toggleIrrigation()">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="iot-pipeline">
+      <div class="sec-label">IoT Data Pipeline</div>
+      <div class="pipeline-steps">
+        <div class="p-step">
+          <div class="p-step-icon">📡</div>
+          <div class="p-step-body">
+            <div class="p-step-name">Physical Sensors</div>
+            <div class="p-step-desc">Soil moisture · DHT11 · Power</div>
+          </div>
+        </div>
+        <div class="p-step">
+          <div class="p-step-icon">🔌</div>
+          <div class="p-step-body">
+            <div class="p-step-name">Arduino / ESP32</div>
+            <div class="p-step-desc">Edge MCU · Serial / Wi-Fi</div>
+          </div>
+        </div>
+        <div class="p-step">
+          <div class="p-step-icon">☁️</div>
+          <div class="p-step-body">
+            <div class="p-step-name">MQTT Broker</div>
+            <div class="p-step-desc">Mosquitto · Topic: agro/node/001</div>
+          </div>
+        </div>
+        <div class="p-step">
+          <div class="p-step-icon">🧠</div>
+          <div class="p-step-body">
+            <div class="p-step-name">ML Inference (TF.js)</div>
+            <div class="p-step-desc">In-browser · No server needed</div>
+          </div>
+        </div>
+        <div class="p-step">
+          <div class="p-step-icon">🌐</div>
+          <div class="p-step-body">
+            <div class="p-step-name">Digital Twin Dashboard</div>
+            <div class="p-step-desc">3D sync · Alerts · Export</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="alert-log">
+      <div class="sec-head">
+        <div class="sec-label">Event Log</div>
+        <span class="tag-live" id="alertCount">0 events</span>
+      </div>
+      <div class="alert-list" id="alertList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- CHART MODAL -->
+<div class="modal-overlay" id="chartModal" onclick="closeChartModal(event)">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div class="modal-title" id="chartModalTitle">Sensor Data</div>
+      <div class="modal-close" onclick="document.getElementById('chartModal').classList.remove('open')">✕</div>
+    </div>
+    <div class="modal-body">
+      <canvas id="modalChart" style="height:280px;"></canvas>
+      <div id="chartModalStats" style="margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- CROP POPUP -->
+<div class="crop-popup-overlay" id="cropOverlay" onclick="closeCropOverlay(event)">
+  <div class="crop-popup">
+    <div class="cp-head">
+      <div class="cp-identity">
+        <div class="cp-icon">🌾</div>
+        <div>
+          <div class="cp-name">Paddy (Rice)</div>
+          <div class="cp-sci">Oryza sativa · DT-NODE-001</div>
+        </div>
+      </div>
+      <div class="cp-close" onclick="closeCropPopup()">✕</div>
+    </div>
+    <div class="cp-badges" id="cpBadges"></div>
+    <div class="cp-metrics">
+      <div class="cpm">
+        <div class="cpm-label">Soil Moisture</div>
+        <div class="cpm-val" id="cpm-m">—</div>
+        <div class="cpm-sub">Optimal: 50–70%</div>
+        <div class="cpm-bar"><div class="cpm-fill" id="cpm-m-bar" style="width:0%"></div></div>
+      </div>
+      <div class="cpm">
+        <div class="cpm-label">Temperature</div>
+        <div class="cpm-val" id="cpm-t">—</div>
+        <div class="cpm-sub">Optimal: 25–35°C</div>
+        <div class="cpm-bar"><div class="cpm-fill" id="cpm-t-bar" style="width:0%"></div></div>
+      </div>
+      <div class="cpm">
+        <div class="cpm-label">Growth Stage</div>
+        <div class="cpm-val col-warn" id="cpm-stage">—</div>
+        <div class="cpm-sub" id="cpm-stage-sub">—</div>
+      </div>
+      <div class="cpm">
+        <div class="cpm-label">ML Yield Forecast</div>
+        <div class="cpm-val col-blue" id="cpm-yield">—</div>
+        <div class="cpm-sub" id="cpm-yield-sub">—</div>
+      </div>
+    </div>
+    <div class="cp-table">
+      <div class="cp-row"><span class="cp-row-label">Crop Type</span><span class="cp-row-val">Kharif · Cereal grain</span></div>
+      <div class="cp-row"><span class="cp-row-label">Water Req.</span><span class="cp-row-val" id="cpr-water">—</span></div>
+      <div class="cp-row"><span class="cp-row-label">Est. Harvest</span><span class="cp-row-val" id="cpr-harvest">~90 days</span></div>
+      <div class="cp-row"><span class="cp-row-label">Humidity</span><span class="cp-row-val" id="cpr-humidity">—</span></div>
+      <div class="cp-row"><span class="cp-row-label">Sensor Node</span><span class="cp-row-val">Arduino Uno + ESP8266</span></div>
+      <div class="cp-row"><span class="cp-row-label">Location</span><span class="cp-row-val">SRMIST Kattankulathur, TN</span></div>
+    </div>
+    <div class="cp-ai">
+      <div class="cp-ai-icon">🧠</div>
+      <div>
+        <div class="cp-ai-label">ML Advisory</div>
+        <div class="cp-ai-text" id="cpAiText">Analysing…</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ARCHITECTURE MODAL -->
+<div class="modal-overlay" id="archModal" onclick="closeArchModal(event)">
+  <div class="modal-box" style="width:680px;">
+    <div class="modal-head">
+      <div class="modal-title">System Architecture — AgroSphere Digital Twin</div>
+      <div class="modal-close" onclick="document.getElementById('archModal').classList.remove('open')">✕</div>
+    </div>
+    <div class="modal-body">
+      <div class="arch-svg-wrap">
+        <svg viewBox="0 0 640 420" xmlns="http://www.w3.org/2000/svg" style="width:100%;font-family:'Space Mono',monospace;">
+          <defs>
+            <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+              <path d="M0,0 L0,6 L8,3 z" fill="#22c55e" opacity="0.7"/>
+            </marker>
+            <filter id="glow">
+              <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+              <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+          <rect width="640" height="420" fill="#020917"/>
+          <text x="10" y="50" fill="#1e3a5f" font-size="9" letter-spacing="2">PHYSICAL LAYER</text>
+          <text x="10" y="160" fill="#1e3a5f" font-size="9" letter-spacing="2">EDGE / CONNECTIVITY LAYER</text>
+          <text x="10" y="265" fill="#1e3a5f" font-size="9" letter-spacing="2">INTELLIGENCE LAYER</text>
+          <text x="10" y="365" fill="#1e3a5f" font-size="9" letter-spacing="2">DIGITAL TWIN LAYER</text>
+          <line x1="0" y1="55" x2="640" y2="55" stroke="#0a2040" stroke-width="1"/>
+          <line x1="0" y1="165" x2="640" y2="165" stroke="#0a2040" stroke-width="1"/>
+          <line x1="0" y1="270" x2="640" y2="270" stroke="#0a2040" stroke-width="1"/>
+          <line x1="0" y1="370" x2="640" y2="370" stroke="#0a2040" stroke-width="1"/>
+          <rect x="40" y="65" width="100" height="50" rx="6" fill="#071a30" stroke="#0e4d3a" stroke-width="1.5"/>
+          <text x="90" y="85" fill="#4ade80" font-size="10" text-anchor="middle">💧 Moisture</text>
+          <text x="90" y="100" fill="#64748b" font-size="8" text-anchor="middle">Capacitive Sensor</text>
+          <text x="90" y="112" fill="#1e3a5f" font-size="7" text-anchor="middle">0–1023 analog</text>
+          <rect x="170" y="65" width="100" height="50" rx="6" fill="#071a30" stroke="#0e4d3a" stroke-width="1.5"/>
+          <text x="220" y="85" fill="#60a5fa" font-size="10" text-anchor="middle">🌡 DHT11</text>
+          <text x="220" y="100" fill="#64748b" font-size="8" text-anchor="middle">Temp + Humidity</text>
+          <text x="220" y="112" fill="#1e3a5f" font-size="7" text-anchor="middle">Digital · I2C</text>
+          <rect x="300" y="65" width="100" height="50" rx="6" fill="#071a30" stroke="#0e4d3a" stroke-width="1.5"/>
+          <text x="350" y="85" fill="#f59e0b" font-size="10" text-anchor="middle">☀️ LDR</text>
+          <text x="350" y="100" fill="#64748b" font-size="8" text-anchor="middle">Light Intensity</text>
+          <text x="350" y="112" fill="#1e3a5f" font-size="7" text-anchor="middle">Analog A0</text>
+          <rect x="430" y="65" width="100" height="50" rx="6" fill="#071a30" stroke="#0e4d3a" stroke-width="1.5"/>
+          <text x="480" y="85" fill="#a78bfa" font-size="10" text-anchor="middle">🔋 Power</text>
+          <text x="480" y="100" fill="#64748b" font-size="8" text-anchor="middle">Battery Monitor</text>
+          <text x="480" y="112" fill="#1e3a5f" font-size="7" text-anchor="middle">INA219</text>
+          <line x1="90" y1="115" x2="270" y2="168" stroke="#22c55e" stroke-width="1" opacity="0.4" marker-end="url(#arrow)"/>
+          <line x1="220" y1="115" x2="280" y2="168" stroke="#22c55e" stroke-width="1" opacity="0.4" marker-end="url(#arrow)"/>
+          <line x1="350" y1="115" x2="310" y2="168" stroke="#22c55e" stroke-width="1" opacity="0.4" marker-end="url(#arrow)"/>
+          <line x1="480" y1="115" x2="335" y2="168" stroke="#22c55e" stroke-width="1" opacity="0.4" marker-end="url(#arrow)"/>
+          <rect x="220" y="175" width="140" height="55" rx="8" fill="#071a30" stroke="#22c55e" stroke-width="1.5" filter="url(#glow)"/>
+          <text x="290" y="195" fill="#22c55e" font-size="11" text-anchor="middle" font-weight="bold">Arduino Uno</text>
+          <text x="290" y="210" fill="#64748b" font-size="8" text-anchor="middle">+ ESP8266 Wi-Fi Module</text>
+          <text x="290" y="222" fill="#1e3a5f" font-size="7" text-anchor="middle">Serial 9600 baud · AT commands</text>
+          <rect x="430" y="175" width="110" height="55" rx="6" fill="#071a30" stroke="#0e4d3a" stroke-width="1.5"/>
+          <text x="485" y="198" fill="#5eead4" font-size="10" text-anchor="middle">💧 Relay</text>
+          <text x="485" y="213" fill="#64748b" font-size="8" text-anchor="middle">Irrigation Pump</text>
+          <text x="485" y="225" fill="#1e3a5f" font-size="7" text-anchor="middle">Digital OUT D7</text>
+          <line x1="360" y1="202" x2="430" y2="202" stroke="#14b8a6" stroke-width="1" opacity="0.5" marker-end="url(#arrow)"/>
+          <line x1="290" y1="230" x2="290" y2="270" stroke="#22c55e" stroke-width="1.5" opacity="0.6" marker-end="url(#arrow)"/>
+          <rect x="180" y="278" width="120" height="50" rx="6" fill="#071a30" stroke="#3b82f6" stroke-width="1.5"/>
+          <text x="240" y="298" fill="#93c5fd" font-size="10" text-anchor="middle">☁️ MQTT</text>
+          <text x="240" y="312" fill="#64748b" font-size="8" text-anchor="middle">Mosquitto Broker</text>
+          <text x="240" y="323" fill="#1e3a5f" font-size="7" text-anchor="middle">agro/node/001</text>
+          <rect x="340" y="278" width="130" height="50" rx="6" fill="#071a30" stroke="#a855f7" stroke-width="1.5"/>
+          <text x="405" y="298" fill="#c4b5fd" font-size="10" text-anchor="middle">🧠 TF.js Model</text>
+          <text x="405" y="312" fill="#64748b" font-size="8" text-anchor="middle">In-browser ML</text>
+          <text x="405" y="323" fill="#1e3a5f" font-size="7" text-anchor="middle">Health · Yield · Irrigation</text>
+          <line x1="240" y1="328" x2="240" y2="375" stroke="#3b82f6" stroke-width="1.2" opacity="0.5" marker-end="url(#arrow)"/>
+          <line x1="405" y1="328" x2="405" y2="375" stroke="#a855f7" stroke-width="1.2" opacity="0.5" marker-end="url(#arrow)"/>
+          <rect x="140" y="378" width="360" height="36" rx="8" fill="#071a30" stroke="#22c55e" stroke-width="1.5" filter="url(#glow)"/>
+          <text x="320" y="392" fill="#22c55e" font-size="11" text-anchor="middle" font-weight="bold">AgroSphere Digital Twin Dashboard</text>
+          <text x="320" y="407" fill="#64748b" font-size="8" text-anchor="middle">3D Sync · Live Alerts · ML Advisory · CSV Export · Open-Meteo Weather API</text>
+          <rect x="510" y="175" width="110" height="55" rx="6" fill="#071a30" stroke="#0e4d3a" stroke-width="1.5"/>
+          <text x="565" y="198" fill="#f59e0b" font-size="10" text-anchor="middle">🌤 Weather</text>
+          <text x="565" y="213" fill="#64748b" font-size="8" text-anchor="middle">Open-Meteo API</text>
+          <text x="565" y="225" fill="#1e3a5f" font-size="7" text-anchor="middle">Kattankulathur</text>
+          <line x1="565" y1="230" x2="480" y2="375" stroke="#f59e0b" stroke-width="1" opacity="0.3" marker-end="url(#arrow)"/>
+        </svg>
+      </div>
+      <div style="margin-top:12px;padding:12px;background:rgba(2,9,23,0.6);border:1px solid var(--border2);border-radius:8px;">
+        <div style="font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">Tech Stack</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;font-family:var(--mono);font-size:11px;">
+          <span style="padding:3px 8px;border-radius:3px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.2);color:#86efac;">Three.js r128</span>
+          <span style="padding:3px 8px;border-radius:3px;background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.2);color:#93c5fd;">Chart.js</span>
+          <span style="padding:3px 8px;border-radius:3px;background:rgba(168,85,247,0.1);border:1px solid rgba(168,85,247,0.2);color:#c4b5fd;">TensorFlow.js 4.10</span>
+          <span style="padding:3px 8px;border-radius:3px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.2);color:#fcd34d;">Open-Meteo API</span>
+          <span style="padding:3px 8px;border-radius:3px;background:rgba(20,184,166,0.1);border:1px solid rgba(20,184,166,0.2);color:#5eead4;">Arduino Uno</span>
+          <span style="padding:3px 8px;border-radius:3px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.2);color:#fca5a5;">ESP8266 Wi-Fi</span>
+          <span style="padding:3px 8px;border-radius:3px;background:rgba(148,163,184,0.1);border:1px solid rgba(148,163,184,0.2);color:#cbd5e1;">MQTT Mosquitto</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// STATE
+let moisture = 45, temp = 32, humidity = 62, battery = 87;
+let irrigation = false, isAutoMode = false;
+let voiceEnabled = false;
+let lastLowAlert = false;
+let lastHighAlert = false;
+let lastSyncSecs = 0;
+const SAFE_M_LOW = 30, SAFE_M_HIGH = 70;
+const history = {
+  moisture: Array(30).fill(45),
+  temp: Array(30).fill(32),
+  humidity: Array(30).fill(62),
+  battery: Array(30).fill(87),
+  labels: Array.from({length:30},(_,i)=>i+1)
+};
+const alerts = [];
+let alertCount = 0;
+
+// VOICE TOGGLE
+function toggleVoice() {
+  voiceEnabled = !voiceEnabled;
+  const btn = document.getElementById('voiceBtn');
+  btn.textContent = `VOICE ALERT: ${voiceEnabled ? 'ON' : 'OFF'}`;
+  btn.classList.toggle('active', voiceEnabled);
+  pushAlert(`Voice alerts turned ${voiceEnabled ? 'ON' : 'OFF'}`, voiceEnabled ? 'ok' : 'info');
+}
+
+// ALERT FUNCTION
+function pushAlert(msg, type='info') {
+  const now = new Date();
+  const time = now.toTimeString().slice(0,8);
+  alerts.unshift({msg, type, time});
+  if(alerts.length > 50) alerts.pop();
+  alertCount++;
+  document.getElementById('alertCount').textContent = alertCount + ' events';
+  const list = document.getElementById('alertList');
+  const div = document.createElement('div');
+  div.className = 'alert-item';
+  div.innerHTML = `
+    <div class="alert-dot ${type}"></div>
+    <div class="alert-time">${time}</div>
+    <div class="alert-msg">${msg}</div>`;
+  list.prepend(div);
+  if(list.children.length > 50) list.removeChild(list.lastChild);
+  list.scrollTop = list.scrollHeight;
+  list.classList.toggle('scrolled', list.scrollTop > 20);
+}
+
+// LAST SYNC TICKER
+setInterval(()=>{
+  lastSyncSecs++;
+  const el = document.getElementById('lastSync');
+  if(lastSyncSecs < 5) el.textContent = 'just now';
+  else if(lastSyncSecs < 60) el.textContent = lastSyncSecs + 's ago';
+  else el.textContent = Math.floor(lastSyncSecs/60) + 'm ago';
+}, 1000);
+function resetSync(){ lastSyncSecs = 0; }
+
+// WEATHER API
+async function fetchWeather() {
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=12.823&longitude=80.044&current=temperature_2m,relative_humidity_2m,weathercode&timezone=Asia/Kolkata';
+    const res = await fetch(url);
+    const data = await res.json();
+    const c = data.current;
+    const wTemp = c.temperature_2m;
+    const wHum = c.relative_humidity_2m;
+    const codes = {0:'Clear',1:'Mainly Clear',2:'Partly Cloudy',3:'Overcast',
+                   45:'Foggy',61:'Light Rain',63:'Rain',80:'Showers',95:'Thunderstorm'};
+    const desc = codes[c.weathercode] || 'Unknown';
+    temp = wTemp * 0.75 + temp * 0.25;
+    humidity = wHum * 0.75 + humidity * 0.25;
+    document.getElementById('weatherPill').textContent =
+      `🌤 ${desc} · ${wTemp.toFixed(1)}°C · ${wHum}% RH · Kattankulathur`;
+    pushAlert(`Weather sync: ${desc}, ${wTemp.toFixed(1)}°C, ${wHum}% RH`, 'info');
+  } catch(e) {
+    document.getElementById('weatherPill').textContent = '🌤 Weather unavailable (offline)';
+  }
+}
+fetchWeather();
+setInterval(fetchWeather, 5 * 60 * 1000);
+
+// ML MODEL
+let mlModel = null;
+let mlReady = false;
+async function buildAndTrainModel() {
+  document.getElementById('mlStatus').textContent = 'Training…';
+  const N = 800;
+  const xs = [], yHealth = [], yYield = [], yIrr = [];
+  for(let i=0;i<N;i++){
+    const m = Math.random()*80 + 10;
+    const t = Math.random()*20 + 22;
+    const h = Math.random()*60 + 20;
+    let health;
+    if(m < 25 || m > 78 || t > 39) health = 0;
+    else if(m < 35 || m > 68 || t > 36) health = 1;
+    else health = 2;
+    const yieldScore = Math.max(0, 1
+      - Math.abs(m - 55)/40
+      - Math.abs(t - 30)/15
+      - Math.abs(h - 60)/40);
+    const irrigate = m < 38 ? 1 : 0;
+    xs.push([m/100, (t-22)/20, h/100]);
+    yHealth.push(health);
+    yYield.push(yieldScore);
+    yIrr.push(irrigate);
+  }
+  const inputTensor = tf.tensor2d(xs);
+  const healthTensor = tf.oneHot(tf.tensor1d(yHealth, 'int32'), 3);
+  const yieldTensor = tf.tensor2d(yYield, [N,1]);
+  const irrTensor = tf.tensor2d(yIrr, [N,1]);
+  const input = tf.input({shape:[3]});
+  const h1 = tf.layers.dense({units:16, activation:'relu'}).apply(input);
+  const h2 = tf.layers.dense({units:12, activation:'relu'}).apply(h1);
+  const healthOut = tf.layers.dense({units:3, activation:'softmax', name:'health'}).apply(h2);
+  const yieldOut = tf.layers.dense({units:1, activation:'sigmoid', name:'yield' }).apply(h2);
+  const irrOut = tf.layers.dense({units:1, activation:'sigmoid', name:'irr' }).apply(h2);
+  mlModel = tf.model({inputs:input, outputs:[healthOut, yieldOut, irrOut]});
+  mlModel.compile({
+    optimizer: tf.train.adam(0.005),
+    loss: {
+      health: 'categoricalCrossentropy',
+      yield: 'meanSquaredError',
+      irr: 'binaryCrossentropy'
+    },
+    metrics: ['accuracy']
+  });
+  await mlModel.fit(inputTensor, {health: healthTensor, yield: yieldTensor, irr: irrTensor}, {
+    epochs: 30,
+    batchSize: 32,
+    shuffle: true,
+    verbose: 0
+  });
+  tf.dispose([inputTensor, healthTensor, yieldTensor, irrTensor]);
+  mlReady = true;
+  document.getElementById('mlStatus').textContent = 'Model Ready ✓';
+  document.getElementById('mlStatus').style.background = 'rgba(34,197,94,0.12)';
+  document.getElementById('mlStatus').style.borderColor = 'rgba(34,197,94,0.3)';
+  pushAlert('TF.js ML model trained in-browser (30 epochs, 800 samples)', 'ok');
+  runInference();
+}
+function runInference() {
+  if(!mlReady || !mlModel) return;
+  const inputData = tf.tensor2d([[moisture/100, (temp-22)/20, humidity/100]]);
+  const [healthPred, yieldPred, irrPred] = mlModel.predict(inputData);
+  const healthProbs = healthPred.dataSync();
+  const yieldVal = yieldPred.dataSync()[0];
+  const irrVal = irrPred.dataSync()[0];
+  tf.dispose([inputData, healthPred, yieldPred, irrPred]);
+  const healthIdx = healthProbs.indexOf(Math.max(...healthProbs));
+  const confidence = Math.round(healthProbs[healthIdx] * 100);
+  const labels = ['CRITICAL','WARNING','HEALTHY'];
+  const colors = ['var(--red)','var(--warn)','var(--green2)'];
+  const barColors = ['#ef4444','#f59e0b','#22c55e'];
+  const yieldKg = Math.round(2000 + yieldVal * 3000);
+  const irrPct = Math.round(irrVal * 100);
+  document.getElementById('ml-health').textContent = labels[healthIdx];
+  document.getElementById('ml-health').style.color = colors[healthIdx];
+  document.getElementById('ml-health-sub').textContent = `Confidence: ${confidence}%`;
+  document.getElementById('ml-health-bar').style.width = confidence + '%';
+  document.getElementById('ml-health-bar').style.background = barColors[healthIdx];
+  document.getElementById('ml-yield').textContent = yieldKg.toLocaleString();
+  document.getElementById('ml-yield-sub').textContent = 'kg / hectare estimated';
+  document.getElementById('ml-yield-bar').style.width = Math.round(yieldVal*100) + '%';
+  document.getElementById('ml-irr').textContent = irrPct > 55 ? 'IRRIGATE' : 'HOLD';
+  document.getElementById('ml-irr').style.color = irrPct > 55 ? 'var(--red)' : 'var(--teal)';
+  document.getElementById('ml-irr-sub').textContent = `Irrigation probability: ${irrPct}%`;
+  document.getElementById('ml-irr-bar').style.width = irrPct + '%';
+  document.getElementById('ml-irr-bar').style.background = irrPct > 55 ? '#ef4444' : 'var(--teal)';
+  window._mlYield = yieldKg;
+  window._mlHealth = labels[healthIdx];
+  window._mlIrrPct = irrPct;
+  const ht = document.getElementById('healthTag');
+  ht.textContent = '● ' + labels[healthIdx];
+  ht.className = ['col-red','col-warn','col-green'][healthIdx];
+  if(isAutoMode && irrPct > 65 && !irrigation) {
+    irrigation = true;
+    updateIrrUI();
+    pushAlert(`ML model recommends irrigation (probability ${irrPct}%) — AUTO activated`, 'warn');
+  }
+}
+buildAndTrainModel();
+
+// CHART SYSTEM
+let mainChart = null;
+let activeTab = 'moisture';
+const chartConfig = {
+  moisture: { label:'Soil Moisture (%)', color:'#22c55e', min:0, max:100 },
+  temp: { label:'Temperature (°C)', color:'#60a5fa', min:20, max:45 },
+  humidity: { label:'Humidity (%)', color:'#14b8a6', min:0, max:100 },
+  battery: { label:'Battery (%)', color:'#a855f7', min:0, max:100 }
+};
+function initMainChart() {
+  const ctx = document.getElementById('mainChart').getContext('2d');
+  const cfg = chartConfig[activeTab];
+  mainChart = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels: history.labels,
+      datasets:[{
+        label: cfg.label,
+        data: history[activeTab].slice(),
+        borderColor: cfg.color,
+        backgroundColor: cfg.color + '18',
+        borderWidth: 2,
+        pointRadius: 2,
+        tension: 0.4,
+        fill: true
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      animation:{duration:200},
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#475569',maxTicksLimit:8,font:{size:9}},grid:{color:'rgba(15,32,64,0.6)'}},
+        y:{min:cfg.min,max:cfg.max,ticks:{color:'#475569',font:{size:9}},grid:{color:'rgba(15,32,64,0.6)'}}
+      }
+    }
+  });
+}
+function switchTab(tab, el) {
+  activeTab = tab;
+  document.querySelectorAll('.chart-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  const cfg = chartConfig[tab];
+  mainChart.data.datasets[0].label = cfg.label;
+  mainChart.data.datasets[0].data = history[tab].slice();
+  mainChart.data.datasets[0].borderColor = cfg.color;
+  mainChart.data.datasets[0].backgroundColor = cfg.color + '18';
+  mainChart.options.scales.y.min = cfg.min;
+  mainChart.options.scales.y.max = cfg.max;
+  mainChart.update();
+}
+function updateChart() {
+  if(!mainChart) return;
+  mainChart.data.datasets[0].data = history[activeTab].slice();
+  mainChart.data.labels = history.labels.slice();
+  mainChart.update('none');
+}
+let modalChartObj = null;
+function openChartModal(type) {
+  const cfg = chartConfig[type];
+  document.getElementById('chartModalTitle').textContent = cfg.label + ' — Detail View';
+  document.getElementById('chartModal').classList.add('open');
+  const vals = history[type];
+  const avg = (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1);
+  const mn = Math.min(...vals).toFixed(1);
+  const mx = Math.max(...vals).toFixed(1);
+  document.getElementById('chartModalStats').innerHTML = `
+    <div style="background:rgba(2,9,23,0.7);border:1px solid var(--border2);border-radius:8px;padding:12px;text-align:center;">
+      <div style="font-family:var(--mono);font-size:9px;color:var(--text3);text-transform:uppercase;margin-bottom:4px;">Average</div>
+      <div style="font-family:var(--mono);font-size:20px;font-weight:700;color:${cfg.color}">${avg}</div>
+    </div>
+    <div style="background:rgba(2,9,23,0.7);border:1px solid var(--border2);border-radius:8px;padding:12px;text-align:center;">
+      <div style="font-family:var(--mono);font-size:9px;color:var(--text3);text-transform:uppercase;margin-bottom:4px;">Min</div>
+      <div style="font-family:var(--mono);font-size:20px;font-weight:700;color:#64748b">${mn}</div>
+    </div>
+    <div style="background:rgba(2,9,23,0.7);border:1px solid var(--border2);border-radius:8px;padding:12px;text-align:center;">
+      <div style="font-family:var(--mono);font-size:9px;color:var(--text3);text-transform:uppercase;margin-bottom:4px;">Max</div>
+      <div style="font-family:var(--mono);font-size:20px;font-weight:700;color:#f59e0b">${mx}</div>
+    </div>`;
+  setTimeout(()=>{
+    if(modalChartObj) modalChartObj.destroy();
+    const ctx = document.getElementById('modalChart').getContext('2d');
+    modalChartObj = new Chart(ctx, {
+      type:'line',
+      data:{
+        labels:history.labels,
+        datasets:[{label:cfg.label,data:vals.slice(),borderColor:cfg.color,backgroundColor:cfg.color+'18',borderWidth:2,pointRadius:3,tension:0.4,fill:true}]
+      },
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:false}},
+        scales:{
+          x:{ticks:{color:'#475569',font:{size:9}},grid:{color:'rgba(15,32,64,0.6)'}},
+          y:{min:cfg.min,max:cfg.max,ticks:{color:'#475569',font:{size:9}},grid:{color:'rgba(15,32,64,0.6)'}}
+        }
+      }
+    });
+  }, 60);
+}
+function closeChartModal(e){ if(e.target.id==='chartModal') document.getElementById('chartModal').classList.remove('open'); }
+
+// CROP POPUP
+function openCropPopup() {
+  const m = Math.round(moisture), t = Math.round(temp), h = Math.round(humidity);
+  let badges = '';
+  if(m >= SAFE_M_LOW && m <= SAFE_M_HIGH) badges += '<span class="badge ok">✓ Moisture OK</span>';
+  else if(m < SAFE_M_LOW) badges += '<span class="badge crit">⚠ Low Moisture</span>';
+  else badges += '<span class="badge warn">↑ High Moisture</span>';
+  if(t <= 35) badges += '<span class="badge ok">✓ Temp Normal</span>';
+  else badges += '<span class="badge warn">↑ Heat Stress</span>';
+  if(irrigation) badges += '<span class="badge info">💧 Irrigating</span>';
+  const healthLabel = window._mlHealth || '—';
+  const hCls = healthLabel==='HEALTHY'?'ok':healthLabel==='WARNING'?'warn':'crit';
+  badges += `<span class="badge ${hCls}">🧠 ML: ${healthLabel}</span>`;
+  document.getElementById('cpBadges').innerHTML = badges;
+  const mColor = m < SAFE_M_LOW ? '#f87171' : m > SAFE_M_HIGH ? '#fb923c' : '#4ade80';
+  document.getElementById('cpm-m').innerHTML = `<span style="color:${mColor}">${m}%</span>`;
+  document.getElementById('cpm-m-bar').style.cssText = `width:${Math.min(100,m)}%;background:${mColor}`;
+  const tColor = t > 35 ? '#fb923c' : '#60a5fa';
+  document.getElementById('cpm-t').innerHTML = `<span style="color:${tColor}">${t}°C</span>`;
+  const tPct = Math.min(100,((t-20)/20)*100);
+  document.getElementById('cpm-t-bar').style.cssText = `width:${tPct}%;background:${tColor}`;
+  const stage = m > 60 ? 'Tillering' : m < 35 ? 'Stressed' : 'Vegetative';
+  const stageSub = m > 60 ? 'Week 4–7' : m < 35 ? 'Needs water' : 'Week 3–6';
+  document.getElementById('cpm-stage').textContent = stage;
+  document.getElementById('cpm-stage-sub').textContent = stageSub;
+  const yKg = window._mlYield || '—';
+  document.getElementById('cpm-yield').textContent = yKg ? yKg.toLocaleString() + ' kg/ha' : '—';
+  document.getElementById('cpm-yield-sub').textContent = 'ML forecast';
+  document.getElementById('cpr-water').textContent = m < 40 ? '↑ Increase' : m > 65 ? '↓ Reduce' : '✓ Adequate';
+  document.getElementById('cpr-harvest').textContent = m < SAFE_M_LOW ? '~105 days (delayed)' : '~90 days';
+  document.getElementById('cpr-humidity').textContent = h + '% — ' + (h > 70 ? 'High (fungal risk)' : h > 40 ? 'Normal' : 'Low');
+  const irrPct = window._mlIrrPct || 0;
+  let aiMsg;
+  if(m < SAFE_M_LOW)
+    aiMsg = `Soil moisture critically low at ${m}%. ML model suggests ${irrPct}% irrigation probability — activate irrigation immediately. Prolonged dryness at this stage risks irreversible yield loss.`;
+  else if(m > SAFE_M_HIGH)
+    aiMsg = `Moisture at ${m}% exceeds safe threshold. Pause irrigation to prevent waterlogging and root rot. Allow 6–12h natural drainage.`;
+  else if(t > 35)
+    aiMsg = `Temperature elevated at ${t}°C. Keep moisture between 50–65% for thermal buffering. Consider evening irrigation cycles to cool root zone.`;
+  else if(h > 75)
+    aiMsg = `High humidity (${h}%) increases fungal disease risk. Ensure good airflow around canopy. Monitor for early signs of blast or blight.`;
+  else
+    aiMsg = `All parameters within optimal range. Moisture ${m}%, Temp ${t}°C, Humidity ${h}%. ML model projects ${yKg ? yKg.toLocaleString() : '—'} kg/ha yield. Continue current irrigation schedule.`;
+  document.getElementById('cpAiText').textContent = aiMsg;
+  document.getElementById('cropOverlay').classList.add('open');
+}
+function closeCropPopup() { document.getElementById('cropOverlay').classList.remove('open'); }
+function closeCropOverlay(e) { if(e.target.id==='cropOverlay') closeCropPopup(); }
+
+// ARCHITECTURE MODAL
+function openArchModal() { document.getElementById('archModal').classList.add('open'); }
+function closeArchModal(e){ if(e.target.id==='archModal') document.getElementById('archModal').classList.remove('open'); }
+
+// IRRIGATION
+function toggleIrrigation() {
+  if(isAutoMode) return;
+  irrigation = !irrigation;
+  updateIrrUI();
+  pushAlert(`Manual irrigation ${irrigation?'activated':'deactivated'}`, irrigation?'ok':'info');
+}
+function toggleMode() {
+  isAutoMode = !isAutoMode;
+  const btn = document.getElementById('modeBtn');
+  btn.textContent = isAutoMode ? 'AUTO' : 'MANUAL';
+  btn.classList.toggle('auto', isAutoMode);
+  pushAlert(`Irrigation mode set to ${isAutoMode?'AUTO':'MANUAL'}`, 'info');
+}
+function updateIrrUI() {
+  document.getElementById('irrVal').textContent = irrigation ? 'ON' : 'OFF';
+  document.getElementById('irrVal').style.color = irrigation ? 'var(--green2)' : 'var(--text2)';
+  document.getElementById('irrToggle').classList.toggle('on', irrigation);
+  document.getElementById('irrStatus').textContent =
+    isAutoMode ? 'Auto mode active' : irrigation ? 'Manual — running' : 'Manual — standby';
+}
+
+// CSV EXPORT
+function exportCSV() {
+  const rows = [['Reading','Moisture_%','Temp_C','Humidity_%','Battery_%']];
+  for(let i=0;i<history.moisture.length;i++){
+    rows.push([i+1, history.moisture[i], history.temp[i], history.humidity[i], history.battery[i]]);
+  }
+  const csv = rows.map(r=>r.join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `agrosphere_srmist_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  pushAlert('Sensor data exported as CSV', 'ok');
+}
+
+// MAIN UPDATE LOOP
+setInterval(()=>{
+  if(irrigation) moisture += 2.2;
+  else moisture -= 1.1 + (temp > 33 ? 0.4 : 0);
+  moisture = Math.max(10, Math.min(90, moisture));
+  temp += (Math.random()-0.5)*1.2;
+  temp = Math.max(26, Math.min(40, temp));
+  humidity += (Math.random()-0.5)*2;
+  humidity = Math.max(30, Math.min(90, humidity));
+  battery -= irrigation ? 0.06 : 0.03;
+  battery = Math.max(5, battery);
+  const m = Math.round(moisture), t = Math.round(temp),
+        h = Math.round(humidity), b = Math.round(battery);
+
+  // VOICE ALERT LOGIC
+  if (voiceEnabled && 'speechSynthesis' in window) {
+    const synth = window.speechSynthesis;
+
+    if (m < SAFE_M_LOW && !lastLowAlert) {
+      const u = new SpeechSynthesisUtterance(
+        `Critical alert! Soil moisture is very low at ${m} percent. Please irrigate immediately.`
+      );
+      u.rate = 1;
+      u.pitch = 1.1;
+      u.volume = 0.9;
+      synth.speak(u);
+      pushAlert(`Voice: Critical low moisture (${m}%)`, 'crit');
+      lastLowAlert = true;
+      lastHighAlert = false;
+    }
+    else if (m > SAFE_M_HIGH && !lastHighAlert) {
+      const u = new SpeechSynthesisUtterance(
+        `Warning! Soil moisture is too high at ${m} percent. Risk of overwatering detected.`
+      );
+      u.rate = 1;
+      u.pitch = 1.0;
+      u.volume = 0.9;
+      synth.speak(u);
+      pushAlert(`Voice: High moisture warning (${m}%)`, 'warn');
+      lastHighAlert = true;
+      lastLowAlert = false;
+    }
+
+    if (m >= SAFE_M_LOW && m <= SAFE_M_HIGH) {
+      lastLowAlert = false;
+      lastHighAlert = false;
+    }
+  }
+
+  history.moisture.push(m); history.moisture.shift();
+  history.temp.push(t); history.temp.shift();
+  history.humidity.push(h); history.humidity.shift();
+  history.battery.push(b); history.battery.shift();
+  history.labels.push(history.labels[history.labels.length-1]+1);
+  history.labels.shift();
+  const mColor = m<SAFE_M_LOW?'var(--red)':m>SAFE_M_HIGH?'var(--warn)':'var(--green2)';
+  document.getElementById('mc-moisture').textContent = m+'%';
+  document.getElementById('mc-moisture').style.color = mColor;
+  document.getElementById('bar-moisture').style.width = m+'%';
+  document.getElementById('bar-moisture').style.background = m<SAFE_M_LOW?'#ef4444':m>SAFE_M_HIGH?'#f59e0b':'#22c55e';
+  document.getElementById('mc-temp').textContent = t+'°C';
+  document.getElementById('bar-temp').style.width = Math.min(100,((t-20)/20)*100)+'%';
+  document.getElementById('mc-humidity').textContent = h+'%';
+  document.getElementById('bar-humidity').style.width = h+'%';
+  const bColor = b>50?'var(--green2)':b>20?'var(--warn)':'var(--red)';
+  document.getElementById('mc-battery').textContent = b+'%';
+  document.getElementById('mc-battery').style.color = bColor;
+  document.getElementById('bar-battery').style.width = b+'%';
+  document.getElementById('bar-battery').style.background = b>50?'#22c55e':b>20?'#f59e0b':'#ef4444';
+  if(isAutoMode){
+    const wasIrr = irrigation;
+    if(moisture < SAFE_M_LOW) irrigation = true;
+    else if(moisture > SAFE_M_HIGH+5) irrigation = false;
+    if(irrigation !== wasIrr){
+      updateIrrUI();
+      pushAlert(`Auto irrigation ${irrigation?'activated (moisture '+m+'%)':'deactivated'}`, irrigation?'warn':'ok');
+    }
+  }
+  updateIrrUI();
+  if(m < 25) pushAlert(`Critical: Soil moisture at ${m}% — far below threshold`, 'crit');
+  else if(m < SAFE_M_LOW) pushAlert(`Warning: Soil moisture low (${m}%)`, 'warn');
+  if(t > 37) pushAlert(`Alert: Temperature ${t}°C — heat stress risk`, 'warn');
+  if(b < 15) pushAlert(`Battery critical (${b}%) — replace sensor node`, 'crit');
+  if(h > 80) pushAlert(`High humidity ${h}% — fungal disease risk`, 'warn');
+  updateChart();
+  resetSync();
+  updateCropColors();
+  if(mlReady) runInference();
+}, 3000);
+
+// 3D SCENE
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020917);
+scene.fog = new THREE.Fog(0x020917, 6, 18);
+const farmCanvas = document.getElementById('farmCanvas');
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.shadowMap.enabled = true;
+farmCanvas.appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 100);
+camera.position.set(2.8, 2.8, 4.2);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.6;
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 2;
+controls.maxDistance = 9;
+scene.add(new THREE.AmbientLight(0x334455, 0.9));
+const sun = new THREE.DirectionalLight(0xfff5e4, 1.2);
+sun.position.set(4, 7, 4);
+sun.castShadow = true;
+scene.add(sun);
+const fillLight = new THREE.PointLight(0x22c55e, 0.4, 8);
+fillLight.position.set(-2, 2, -2);
+scene.add(fillLight);
+const groundGeo = new THREE.PlaneGeometry(10, 10, 20, 20);
+const groundMat = new THREE.MeshStandardMaterial({color:0x0a2e1a, roughness:0.95, metalness:0.0});
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+const gridHelper = new THREE.GridHelper(10, 20, 0x0f3d22, 0x0f3d22);
+gridHelper.position.y = 0.01;
+scene.add(gridHelper);
+const crop = new THREE.Group();
+crop.userData = {isCrop:true};
+const stem = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.055, 0.08, 2.2, 12),
+  new THREE.MeshStandardMaterial({color:0x166534, roughness:0.7})
+);
+stem.position.y = 1.1;
+stem.castShadow = true;
+stem.userData = {isCrop:true};
+crop.add(stem);
+const leafMat = new THREE.MeshStandardMaterial({
+  color:0x22c55e, side:THREE.DoubleSide,
+  transparent:true, opacity:0.92, roughness:0.6
+});
+for(let i=0;i<12;i++){
+  const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.2), leafMat.clone());
+  leaf.position.y = 0.5 + i * 0.16;
+  leaf.position.x = Math.sin(i*0.9) * 0.12;
+  leaf.position.z = Math.cos(i*0.9) * 0.12;
+  leaf.rotation.z = Math.sin(i*0.8)*0.5;
+  leaf.rotation.y = (i/12)*Math.PI*2;
+  leaf.castShadow = true;
+  leaf.userData = {isCrop:true, isLeaf:true};
+  crop.add(leaf);
+}
+const headGeo = new THREE.SphereGeometry(0.28, 16, 16);
+const headMat = new THREE.MeshStandardMaterial({color:0xfacc15, emissive:0x221100, roughness:0.4});
+const head = new THREE.Mesh(headGeo, headMat);
+head.position.y = 2.45;
+head.castShadow = true;
+head.userData = {isCrop:true};
+crop.add(head);
+for(let i=0;i<6;i++){
+  const petal = new THREE.Mesh(
+    new THREE.SphereGeometry(0.07, 8, 8),
+    new THREE.MeshStandardMaterial({color:0xfde68a, emissive:0x110800})
+  );
+  petal.position.set(
+    0.34*Math.cos(i*Math.PI/3),
+    2.42,
+    0.34*Math.sin(i*Math.PI/3)
+  );
+  petal.userData = {isCrop:true};
+  crop.add(petal);
+}
+const hitMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.6, 0.6, 2.8, 8),
+  new THREE.MeshBasicMaterial({visible:false})
+);
+hitMesh.position.y = 1.3;
+hitMesh.userData = {isCrop:true};
+crop.add(hitMesh);
+scene.add(crop);
+const rings = [];
+for(let i=0;i<3;i++){
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.3+i*0.35, 0.38+i*0.35, 32),
+    new THREE.MeshBasicMaterial({color:0x14b8a6, transparent:true, opacity:0, side:THREE.DoubleSide})
+  );
+  ring.rotation.x = -Math.PI/2;
+  ring.position.y = 0.02;
+  scene.add(ring);
+  rings.push(ring);
+}
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let hovering = false;
+renderer.domElement.addEventListener('mousemove', e=>{
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX-rect.left)/rect.width)*2-1;
+  mouse.y = -((e.clientY-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(crop.children, true);
+  const hit = hits.length>0 && hits[0].object.userData.isCrop;
+  if(hit !== hovering){
+    hovering = hit;
+    renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
+    crop.scale.setScalar(hit ? 1.05 : 1.0);
+  }
+});
+renderer.domElement.addEventListener('click', e=>{
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX-rect.left)/rect.width)*2-1;
+  mouse.y = -((e.clientY-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(crop.children, true);
+  if(hits.length>0 && hits[0].object.userData.isCrop){
+    pushAlert('Digital twin inspected by user', 'info');
+    openCropPopup();
+  }
+});
+function resizeRenderer(){
+  const rect = farmCanvas.getBoundingClientRect();
+  const w = rect.width || 400;
+  const h = Math.max(280, rect.height || 300);
+  renderer.setSize(w, h, false);
+  renderer.domElement.style.width = w+'px';
+  renderer.domElement.style.height = h+'px';
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+}
+const resizeObs = new ResizeObserver(resizeRenderer);
+resizeObs.observe(farmCanvas);
+resizeRenderer();
+function updateCropColors(){
+  const isStressed = moisture < SAFE_M_LOW;
+  const isWarm = temp > 35;
+  const leafColor = isStressed ? 0xd97706 : isWarm ? 0x86b800 : 0x22c55e;
+  const headColor = moisture < 25 ? 0xdc2626 : moisture < SAFE_M_LOW ? 0xf97316 : 0xfacc15;
+  crop.children.forEach(c=>{
+    if(c.userData.isLeaf && c.material){
+      c.material.color.setHex(leafColor);
+      c.material.opacity = isStressed ? 0.7 : 0.92;
+    }
+  });
+  head.material.color.setHex(headColor);
+  head.material.emissive.setHex(moisture < SAFE_M_LOW ? 0x440800 : 0x221100);
+  if(irrigation){
+    rings.forEach((r,i)=>{
+      r.material.opacity = 0.15 + Math.sin(Date.now()*0.002 + i*1.2)*0.1;
+      r.scale.setScalar(1 + Math.sin(Date.now()*0.001 + i)*0.05);
+    });
+  } else {
+    rings.forEach(r=>{ r.material.opacity *= 0.9; });
+  }
+  fillLight.color.setHex(moisture < SAFE_M_LOW ? 0xef4444 : 0x22c55e);
+  fillLight.intensity = 0.3 + Math.sin(Date.now()*0.002)*0.15;
+}
+function animate(){
+  requestAnimationFrame(animate);
+  const t = Date.now();
+  const healthFactor = moisture > SAFE_M_LOW ? 1 : 0.6;
+  crop.rotation.y = t*0.0004;
+  crop.rotation.z = Math.sin(t*0.0008)*0.025*healthFactor;
+  crop.children.forEach((c,i)=>{
+    if(c.userData.isLeaf){
+      c.rotation.z = Math.sin(t*0.001 + i*0.6)*0.3*healthFactor + Math.sin(i*0.8)*0.3;
+    }
+  });
+  updateCropColors();
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+// INIT
+initMainChart();
+updateIrrUI();
+animate();
+pushAlert('AgroSphere Digital Twin platform initialised', 'ok');
+pushAlert('Connecting to Open-Meteo weather API…', 'info');
+pushAlert('Loading TensorFlow.js ML model…', 'info');
+</script>
+</body>
+</html>
