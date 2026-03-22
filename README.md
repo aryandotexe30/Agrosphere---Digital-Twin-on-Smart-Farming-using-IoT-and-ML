@@ -1,2 +1,2 @@
 # Agrosphere---Digital-Twin-on-Smart-Farming-using-IoT-and-ML
-A digital twin on smart farming that uses IoT and ML to monitor and predict crop health and also automates irrigation system when needed. Features a 
+A digital twin on smart farming that uses IoT and ML to monitor and predict crop health and also automates irrigation system when needed. Features a Dashboard with a 3D render of the crop feeding real time information and an ML model that predicts the crops health and production quantities. uses sensors to collect data such as soil moisture and humidy. 
